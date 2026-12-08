@@ -149,6 +149,20 @@ session will still be saved without compression. If you have `suhosin.session.en
 recommend disabling it (unless you are on a shared host since Magento does it's own session validation already)
 or disable compression or at least don't use lzf with encryption enabled.
 
+## Discarding a Request's Changes ##
+
+To end a request without saving its session changes, for example when the request fails session validation,
+release the lock and abort the session instead of closing it:
+
+```php
+$handler->releaseLock(session_id()); // $handler is the Cm_RedisSession_Model_Session that was registered
+session_abort();
+```
+
+The stored data and the session's lifetime stay as they were before the request. `session_abort()` alone
+would leave the session locked until another request breaks the lock. This needs permission to run Lua
+scripts (`EVAL`) on the Redis server.
+
 ## Bot Detection ##
 
 Bots and crawlers typically do not use cookies which means you may be storing thousands of sessions that

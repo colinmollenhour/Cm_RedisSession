@@ -132,6 +132,18 @@ class Cm_RedisSession_Model_Session implements SessionHandlerInterface
     }
 
     /**
+     * Release this request's lock on the session without writing it, restoring the session's lifetime.
+     * Call session_abort() afterwards to discard the request's changes.
+     *
+     * @param string $sessionId
+     * @return bool Whether this process held the lock and released it
+     */
+    public function releaseLock($sessionId)
+    {
+        return $this->sessionHandler->releaseLock($sessionId);
+    }
+
+    /**
      * Destroy session
      *
      * @param string $sessionId
