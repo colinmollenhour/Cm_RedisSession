@@ -45,6 +45,11 @@ class Cm_RedisSession_Model_Session implements SessionHandlerInterface
     protected $sessionHandler;
     protected bool $dieOnError = true;
 
+    /**
+     * @var bool Whether this handler was successfully registered with PHP
+     */
+    protected $saveHandlerSet = false;
+
     public function __construct($config = array())
     {
         $this->sessionHandler = new \Cm\RedisSession\Handler(
@@ -68,7 +73,10 @@ class Cm_RedisSession_Model_Session implements SessionHandlerInterface
      */
     public function setSaveHandler()
     {
-        session_set_save_handler($this);
+        // PHP refuses (with a warning) to change the save handler once headers were sent or a session started
+        if ( ! $this->saveHandlerSet) {
+            $this->saveHandlerSet = session_set_save_handler($this);
+        }
         return $this;
     }
 
