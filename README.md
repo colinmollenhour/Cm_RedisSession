@@ -5,10 +5,11 @@
 #### Features: ####
 - Falls back to mysql handler if it can't connect to Redis. Mysql handler falls back to file handler.
 - When a session's data size exceeds the compression threshold the session data will be compressed.
-- Compression libraries supported are 'gzip', 'lzf', 'lz4', and 'snappy'.
+- Compression libraries supported are 'gzip', 'lzf', 'lz4', 'snappy', and 'zstd'.
 -- Gzip is the slowest but offers the best compression ratios.
 -- Lzf can be installed easily via PECL.
 -- Lz4 is supported by HHVM.
+-- Zstd requires the `zstd` PECL extension and generally compresses better than lzf and snappy at similar speeds. Without the extension the handler falls back to gzip and logs a warning.
 - Compression can be enabled, disabled, or reconfigured on the fly with no loss of session data.
 - Expiration is handled by Redis; no garbage collection needed.
 - Logs when sessions are not written due to not having or losing their lock.
@@ -71,7 +72,7 @@ The Magento Compiler feature is currently not supported.
             <persistent></persistent>         <!-- Specify unique string to enable persistent connections. E.g.: sess-db0; bugs with phpredis and php-fpm are known: https://github.com/nicolasff/phpredis/issues/70 -->
             <db>0</db>                        <!-- Redis database number; protection from accidental loss is improved by using a unique DB number for sessions -->
             <compression_threshold>2048</compression_threshold>  <!-- Known bug with strings over 64k: https://github.com/colinmollenhour/Cm_Cache_Backend_Redis/issues/18 -->
-            <compression_lib>gzip</compression_lib>              <!-- gzip, lzf, lz4, snappy or none to disable compression -->
+            <compression_lib>gzip</compression_lib>              <!-- gzip, lzf, lz4, snappy, zstd or none to disable compression -->
             <log_level>1</log_level>               <!-- 0 (emergency: system is unusable), 4 (warning; additional information, recommended), 5 (notice: normal but significant condition), 6 (info: informational messages), 7 (debug: the most information for development/testing) -->
             <max_concurrency>6</max_concurrency>                 <!-- maximum number of processes that can wait for a lock on one session; for large production clusters, set this to at least 10% of the number of PHP processes -->
             <break_after_frontend>5</break_after_frontend>       <!-- seconds to wait for a session lock in the frontend; not as critical as admin -->
@@ -152,16 +153,23 @@ or disable compression or at least don't use lzf with encryption enabled.
 ## Discarding a Request's Changes ##
 
 To end a request without saving its session changes, for example when the request fails session validation,
-release the lock and abort the session instead of closing it:
+abort the session instead of closing it:
+
+```php
+session_abort();
+```
+
+A session that was read but not written, which includes `session_abort()` and `read_and_close`, has its lock
+released automatically when the handler closes, and the stored data and the session's lifetime stay as they were
+before the request. To release the lock earlier, call `releaseLock()` first:
 
 ```php
 $handler->releaseLock(session_id()); // $handler is the Cm_RedisSession_Model_Session that was registered
 session_abort();
 ```
 
-The stored data and the session's lifetime stay as they were before the request. `session_abort()` alone
-would leave the session locked until another request breaks the lock. This needs permission to run Lua
-scripts (`EVAL`) on the Redis server.
+Releasing the lock needs permission to run Lua scripts (`EVAL`) on the Redis server. Taking over a lock that a
+stalled request still holds uses a script too; if the server refuses scripting, the lock is taken over as before.
 
 ## Bot Detection ##
 
